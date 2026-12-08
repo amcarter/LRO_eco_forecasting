@@ -4,6 +4,7 @@ library(forecast)
 library(ggplot2)
 library(tidyr)
 library(patchwork)
+library(tidyverse)
 
 set.seed(123)
 # load("Data/Logan_River_Train.RData")
@@ -458,191 +459,200 @@ ggplot(data = forx_min_weekly_df, aes(x = day, y = pred))+
 #TRY THIS:
 #debugonce(running_forecast)
 #running_forecast(...)
+debugonce(running_forecast2)
+running_forecast2(daily_DO,
+                  daily_DO_Test,
+                  1,
+                  "discharge_ave",
+                  2,
+                  3)
 
 ###CHAT'S RECOMMENDED FIXES
 
-# running_forecast2 <- function(fit_data, new_data, K, lagged_covariates,
-#                              refresh, freq, start = c(2014, 1)) {
-#   
-#   # Identify lagged predictor names
-#   lagged_columns <- paste0(lagged_covariates, "_lag")
-#   
-#   # Number of forecasting periods
-#   n_periods <- ceiling(nrow(new_data) / refresh)
-#   
-#   # Store forecasts
-#   forx_min_weekly <- list()
-#   
-#   # --------------------------------------------------
-#   # 1. Create initial lagged training data
-#   # --------------------------------------------------
-#   
-#   initial_lags <- as.data.frame(
-#     lapply(
-#       fit_data[, lagged_covariates, drop = FALSE],
-#       dplyr::lag,
-#       n = refresh
-#     )
-#   )
-#   
-#   names(initial_lags) <- lagged_columns
-#   
-#   # Remove initial missing observations
-#   initial_lags <- initial_lags[-seq_len(refresh), , drop = FALSE]
-#   
-#   initial_y <- fit_data$DO_min[-seq_len(refresh)]
-#   
-#   lag_df <- data.frame(
-#     DO_min = initial_y,
-#     initial_lags
-#   )
-#   
-#   # --------------------------------------------------
-#   # 2. Fit initial ARIMAX model
-#   # --------------------------------------------------
-#   
-#   ARIMAX_baseline <- arimamodel(
-#     K, freq, lag_df, lagged_covariates
-#   )
-#   
-#   # --------------------------------------------------
-#   # 3. Weekly forecasting loop
-#   # --------------------------------------------------
-#   
-#   for (period in seq_len(n_periods)) {
-#     
-#     # Number of newly observed observations available
-#     n_observed <- min(
-#       (period - 1) * refresh,
-#       nrow(new_data)
-#     )
-#     
-#     # --------------------------------------------------
-#     # Combine response data
-#     # --------------------------------------------------
-#     
-#     combined_y <- c(
-#       fit_data$DO_min,
-#       new_data$DO_min[seq_len(n_observed)]
-#     )
-#     
-#     # --------------------------------------------------
-#     # Combine RAW environmental predictors
-#     # --------------------------------------------------
-#     
-#     full_covariates <- rbind(
-#       fit_data[, lagged_covariates, drop = FALSE],
-#       new_data[
-#         seq_len(n_observed),
-#         lagged_covariates,
-#         drop = FALSE
-#       ]
-#     )
-#     
-#     # --------------------------------------------------
-#     # Calculate lags across ENTIRE combined dataset
-#     # --------------------------------------------------
-#     
-#     combinedx <- as.data.frame(
-#       lapply(
-#         full_covariates,
-#         dplyr::lag,
-#         n = refresh
-#       )
-#     )
-#     
-#     names(combinedx) <- lagged_columns
-#     
-#     # Remove initial missing lag observations
-#     combinedx <- combinedx[-seq_len(refresh), , drop = FALSE]
-#     
-#     combined_y <- combined_y[-seq_len(refresh)]
-#     
-#     # --------------------------------------------------
-#     # Create time series
-#     # --------------------------------------------------
-#     
-#     ts_data <- ts(
-#       combined_y,
-#       start = c(start[1], start[2] + refresh),
-#       frequency = freq
-#     )
-#     
-#     # --------------------------------------------------
-#     # Generate Fourier terms
-#     # --------------------------------------------------
-#     
-#     fourier_terms <- fourier(
-#       ts_data,
-#       K = K
-#     )
-#     
-#     # Combine environmental and seasonal predictors
-#     combinedx <- cbind(
-#       as.matrix(combinedx),
-#       fourier_terms
-#     )
-#     
-#     # --------------------------------------------------
-#     # Refit ARIMAX
-#     # --------------------------------------------------
-#     
-#     temp_fit <- Arima(
-#       ts_data,
-#       model = ARIMAX_baseline,
-#       xreg = combinedx
-#     )
-#     
-#     # --------------------------------------------------
-#     # Generate future environmental predictors
-#     # --------------------------------------------------
-#     
-#     future_covariates <- as.matrix(
-#       tail(full_covariates, refresh)
-#     )
-#     
-#     colnames(future_covariates) <- lagged_columns
-#     
-#     # --------------------------------------------------
-#     # Generate future Fourier terms
-#     # --------------------------------------------------
-#     
-#     future_fourier <- fourier(
-#       ts_data,
-#       K = K,
-#       h = refresh
-#     )
-#     
-#     # Combine future regressors
-#     future_xreg <- cbind(
-#       future_covariates,
-#       future_fourier
-#     )
-#     
-#     # --------------------------------------------------
-#     # Forecast
-#     # --------------------------------------------------
-#     
-#     predict_ahead <- predict(
-#       temp_fit,
-#       n.ahead = refresh,
-#       newxreg = future_xreg
-#     )
-#     
-#     # --------------------------------------------------
-#     # Store predictions
-#     # --------------------------------------------------
-#     
-#     forx_min_weekly[[period]] <- data.frame(
-#       pred = as.numeric(predict_ahead$pred),
-#       se = as.numeric(predict_ahead$se),
-#       period = period,
-#       forecast_day = seq_len(refresh)
-#     )
-#     
-#   }
-#   
-#   # Combine all forecasting periods
-#   return(dplyr::bind_rows(forx_min_weekly))
-#   
-# }
+running_forecast2 <- function(fit_data, new_data, K, lagged_covariates,
+                             refresh, freq, start = c(2014, 1)) {
+
+  # Identify lagged predictor names
+  lagged_columns <- paste0(lagged_covariates, "_lag")
+
+  # Number of forecasting periods
+  n_periods <- ceiling(nrow(new_data) / refresh)
+
+  # Store forecasts
+  forx_min_weekly <- list()
+
+  # --------------------------------------------------
+  # 1. Create initial lagged training data
+  # --------------------------------------------------
+
+  initial_lags <- as.data.frame(
+    lapply(
+      fit_data[, lagged_covariates, drop = FALSE],
+      dplyr::lag,
+      n = refresh
+    )
+  )
+
+  names(initial_lags) <- lagged_columns
+
+  # Remove initial missing observations
+  initial_lags <- initial_lags[-seq_len(refresh), , drop = FALSE]
+
+  initial_y <- fit_data$DO_min[-seq_len(refresh)]
+
+  #we do want just the y and lagged predictors here, right?
+  lag_df <- data.frame(
+    DO_min = initial_y,
+    initial_lags
+  )
+
+  # --------------------------------------------------
+  # 2. Fit initial ARIMAX model
+  # --------------------------------------------------
+
+  ARIMAX_baseline <- arimamodel(
+    K, freq, lag_df, lagged_columns, 
+    refresh, start)
+  
+
+  # --------------------------------------------------
+  # 3. Weekly forecasting loop
+  # --------------------------------------------------
+
+  for (period in seq_len(n_periods)) {
+
+    # Number of newly observed observations available
+    n_observed <- min(
+      (period - 1) * refresh,
+      nrow(new_data)
+    )
+
+    # --------------------------------------------------
+    # Combine response data
+    # --------------------------------------------------
+
+    combined_y <- c(
+      fit_data$DO_min,
+      new_data$DO_min[seq_len(n_observed)]
+    )
+
+    # --------------------------------------------------
+    # Combine RAW environmental predictors
+    # --------------------------------------------------
+
+    full_covariates <- rbind(
+      fit_data[, lagged_covariates, drop = FALSE],
+      new_data[
+        seq_len(n_observed),
+        lagged_covariates,
+        drop = FALSE
+      ]
+    )
+
+    # --------------------------------------------------
+    # Calculate lags across ENTIRE combined dataset
+    # --------------------------------------------------
+
+    combinedx <- as.data.frame(
+      lapply(
+        full_covariates,
+        dplyr::lag,
+        n = refresh
+      )
+    )
+
+    names(combinedx) <- lagged_columns
+
+    # Remove initial missing lag observations
+    combinedx <- combinedx[-seq_len(refresh), , drop = FALSE]
+
+    combined_y <- combined_y[-seq_len(refresh)]
+
+    # --------------------------------------------------
+    # Create time series
+    # --------------------------------------------------
+
+    ts_data <- ts(
+      combined_y,
+      start = c(start[1], start[2] + refresh),
+      frequency = freq
+    )
+
+    # --------------------------------------------------
+    # Generate Fourier terms
+    # --------------------------------------------------
+
+    fourier_terms <- fourier(
+      ts_data,
+      K = K
+    )
+
+    # Combine environmental and seasonal predictors
+    combinedx <- cbind(
+      as.matrix(combinedx),
+      fourier_terms
+    )
+
+    # --------------------------------------------------
+    # Refit ARIMAX
+    # --------------------------------------------------
+
+    temp_fit <- Arima(
+      ts_data,
+      model = ARIMAX_baseline,
+      xreg = combinedx
+    )
+
+    # --------------------------------------------------
+    # Generate future environmental predictors
+    # --------------------------------------------------
+
+    future_covariates <- as.matrix(
+      tail(full_covariates, refresh)
+    )
+
+    colnames(future_covariates) <- lagged_columns
+
+    # --------------------------------------------------
+    # Generate future Fourier terms
+    # --------------------------------------------------
+
+    future_fourier <- fourier(
+      ts_data,
+      K = K,
+      h = refresh
+    )
+
+    # Combine future regressors
+    future_xreg <- cbind(
+      future_covariates,
+      future_fourier
+    )
+
+    # --------------------------------------------------
+    # Forecast
+    # --------------------------------------------------
+
+    predict_ahead <- predict(
+      temp_fit,
+      n.ahead = refresh,
+      newxreg = future_xreg
+    )
+
+    # --------------------------------------------------
+    # Store predictions
+    # --------------------------------------------------
+
+    forx_min_weekly[[period]] <- data.frame(
+      pred = as.numeric(predict_ahead$pred),
+      se = as.numeric(predict_ahead$se),
+      period = period,
+      forecast_day = seq_len(refresh)
+    )
+
+  }
+
+  # Combine all forecasting periods
+  return(dplyr::bind_rows(forx_min_weekly))
+
+}
